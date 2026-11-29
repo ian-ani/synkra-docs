@@ -1,11 +1,26 @@
 # 8. Desarrollo e implementación
 
-## 8.1. Preparación del entorno de desarrollo
+## **8.1. Preparación del entorno de desarrollo**
 
-- Instalación y configuración de las herramientas.
-- Configuración del proyecto.
-- Preparación de la base de datos.
-- Dependencias necesarias.
+Para preparar el entorno de desarrollo de Synkra, se han configurado los distintos proyectos que componen el sistema y se ha preparado la base de datos necesaria para su funcionamiento.
+
+### **8.1.1. Preparación de la base de datos**
+
+La base de datos utilizada por el sistema se gestiona mediante **MySQL**. Para su preparación, se ha creado una base de datos con el nombre de `moscosos` destinada a almacenar la información de Synkra.
+
+La conexión con esta base de datos se configura desde la **API** desarrollada con **Spring Boot**. A través de **Spring Data JPA** y **Hibernate**, se realiza la comunicación con **MySQL** y la gestión de las entidades y sus correspondientes tablas.
+
+Para más información ver los apartados [6. Modelo de datos](06-modelo_datos.md), [7. Arquitectura y tecnologías](07-arquitectura.md) y [8.5.2. Archivos de configuración de dependencias](08-desarrollo.md/#852-archivos-de-configuración-de-dependencias).
+
+### **8.1.2. Configuración inicial de los proyectos**
+
+Cada uno de los módulos del sistema dispone de su propia configuración para poder ejecutarse en el entorno de desarrollo.
+
+La API se configura mediante los archivos de propiedades de **Spring Boot**, donde se establecen los parámetros necesarios para su funcionamiento y la conexión con la base de datos.
+
+Por su parte, las aplicaciones de escritorio y móvil/web se configuran para comunicarse con la **API REST**, que actúa como intermediaria entre los clientes y la base de datos.
+
+De nuevo, para más información, ver los apartados [7. Arquitectura y tecnologías](07-arquitectura.md) y [8.5.2. Archivos de configuración de dependencias](08-desarrollo.md/#852-archivos-de-configuración-de-dependencias).
 
 ## 8.2. Estructura del proyecto
 
@@ -134,13 +149,72 @@ mobile/
 
 ## 8.3. Implementación de las funcionalidades
 
-Para cada funcionalidad importante:
+El desarrollo de Synkra se ha dividido en tres módulos principales: una API encargada de gestionar la lógica y los datos del sistema, una aplicación de escritorio desarrollada en C# y una aplicación multiplataforma desarrollada con Flutter.
 
-- Qué hace.
-- Cómo se ha implementado.
-- Qué archivos intervienen.
-- Capturas de pantalla del resultado.
-- Explicación de las partes relevantes del código.
+A continuación, se describen las principales funcionalidades implementadas en cada uno de estos módulos.
+
+### 8.3.1. API (Spring Boot / Java)
+
+Hasta la fecha, la API tiene como principales funcionalidades la **autenticación de usuarios** y la **gestión de los bloqueos del calendario**. Además, ofrece funcionalidades complementarias que permiten consultar **información relacionada con los profesores**, como sus sesiones de horario, los grupos de alumnado a su cargo y sus datos personales.
+
+Como futura ampliación del sistema, está prevista la implementación de la **gestión de solicitudes de días de libre disposición**, que permitirá completar el proceso de solicitud y administración de estos días.
+
+**Autenticación de usuarios:**
+
+La API dispone de un sistema de autenticación que permite identificar a los usuarios antes de acceder a los recursos protegidos. Para ello, el usuario proporciona sus credenciales mediante el *endpoint* de inicio de sesión. Una vez validadas, se genera un token <abbr title="JSON Web Token">JWT</abbr> que permite autenticar las siguientes peticiones.
+
+**Gestión de bloqueos de calendario:**
+
+La API permite gestionar los días bloqueados del calendario, almacenando la información correspondiente y proporcionando *endpoints* para consultar los bloqueos existentes. Estos datos son posteriormente utilizados por las aplicaciones cliente para representar la disponibilidad del calendario.
+
+### 8.3.2. Escritorio (C# / .NET)
+
+El programa de escritorio permite **gestionar y consultar la información del calendario** mediante una interfaz gráfica desarrollada con .NET.
+
+Como futura ampliación del sistema, está prevista la incorporación de una funcionalidad que permita importar el calendario mediante archivos <abbr title="Extensible Markup Language">XML</abbr>, facilitando así la carga de información en la aplicación.
+
+**Inicio de sesión:**
+
+El acceso al programa se realiza mediante un formulario de autenticación. Las credenciales introducidas se envían a la API para su validación. Una vez iniciada la sesión, el usuario puede acceder a las funcionalidades correspondientes a su rol.
+
+**Visualización del calendario:**
+
+La pantalla principal muestra el calendario con los días bloqueados obtenidos desde la API. El programa interpreta esta información y la representa visualmente, permitiendo distinguir las fechas bloqueadas del resto de días.
+
+Los usuarios autorizados pueden gestionar estos bloqueos, pudiendo añadir nuevos días, desbloquear fechas existentes o modificar la información asociada a los mismos.
+
+**Visualización de profesores:**
+
+El programa también dispone de un apartado en el que se muestra una tabla con los profesores del centro y su información. Actualmente, esta sección permite consultar los datos de los profesores, pero no modificarlos.
+
+### 8.3.3. Móvil y web (Flutter)
+
+La aplicación móvil permite a los profesores **consultar información relacionada con el calendario escolar**, **gestionar sus solicitudes de días de libre disposición** y **acceder a sus datos personales**.
+
+**Inicio de sesión y autenticación:**
+
+El acceso a la aplicación se realiza mediante un sistema de autenticación que permite identificar al profesor y controlar el acceso a su cuenta y a las funcionalidades disponibles.
+
+**Consulta del calendario escolar:**
+
+La aplicación dispone de un calendario escolar en el que se muestran los días festivos, las vacaciones y otros periodos relevantes del curso. Este calendario tiene una finalidad informativa y permite al profesor consultar la distribución del curso escolar.
+
+**Calendario para la solicitud de días:**
+
+Además, cuenta con otro calendario destinado a la solicitud de días de libre disposición. En él se muestran las fechas en las que el profesor puede realizar solicitudes, mientras que los días en los que no está permitido solicitarlos aparecen bloqueados.  
+Sin embargo, el proceso de solicitud todavía no está implementado, ya que está pendiente desarrollar la lógica correspondiente tanto en la aplicación móvil como en la API.
+
+**Perfil de usuario:**
+
+La aplicación incluye un apartado de perfil desde el que el profesor puede consultar sus datos personales y modificar su contraseña. También puede consultar sus sesiones de horario y los grupos de alumnos asociados a cada una de ellas.
+
+**Historial de solicitudes:**
+
+El profesor puede consultar un historial de los días de libre disposición que ha solicitado anteriormente.
+
+**Información del centro:**
+
+Por último, se muestra información relacionada con el centro en el que trabaja el profesor.
 
 ## 8.4. Código fuente
 
