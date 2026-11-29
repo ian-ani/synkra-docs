@@ -228,7 +228,7 @@ La implementación de los mecanismos de seguridad de la API se encuentra princip
 
 Estas clases se encargan de implementar los distintos componentes relacionados con la autenticación, la autorización y la gestión de tokens JWT.
 
-**Clase `DataInitializer.java`:**
+- **Clase `DataInitializer.java`:**
 
 Esta clase crea un usuario inicial con el rol `DIRECTOR` si la base de datos todavía no contiene ningún profesor y se han configurado las credenciales necesarias. Esto permite disponer de un primer usuario con permisos de gestión para acceder al sistema.
 
@@ -269,11 +269,11 @@ public class DataInitializer implements CommandLineRunner {
 ```
 </details>
 
-**Clase `OpenApiConfig.java`:**
+- **Clase `OpenApiConfig.java`:**
 
 Esta clase define la configuración de la documentación de la API, incluyendo su título, versión y descripción. También establece el esquema de seguridad utilizado para la autenticación mediante tokens JWT, indicando que se trata de un mecanismo HTTP de tipo *Bearer*.
 
-**Clase `AuthController.java`:**
+- **Clase `AuthController.java`:**
 
 Esta clase implementa los endpoints relacionados con la autenticación de los usuarios.
 
@@ -321,7 +321,7 @@ El endpoint `/login` permite iniciar sesión mediante el correo electrónico y l
 
 Por otro lado, el endpoint `/me` permite obtener los datos del profesor autenticado a partir de su correo electrónico, extraído del objeto `Authentication`. Este endpoint requiere un token válido y permite consultar el perfil independientemente del rol del usuario.
 
-**Clase `JwtService.java`:**
+- **Clase `JwtService.java`:**
 
 Esta clase se encarga de generar y validar los tokens JWT utilizados para la autenticación (ver extracto de código a continuación). Al generar un token, incluye el correo electrónico del profesor, su rol y las fechas de emisión y caducidad. Además, el token se firma mediante una clave secreta para evitar que pueda ser modificado sin que se detecte.
 
@@ -363,7 +363,7 @@ También proporciona métodos para comprobar la validez del token y extraer de �
 ```
 </details>
 
-**Clase `JwtAuthFilter.java`:**
+- **Clase `JwtAuthFilter.java`:**
 
 Esta clase se encarga de comprobar si las peticiones recibidas incluyen un token JWT válido en la cabecera `Authorization`. Si el token es válido, extrae el correo electrónico del usuario y lo busca en la base de datos para cargar sus datos y permisos. A continuación, establece su autenticación en el contexto de seguridad de Spring, permitiendo que el sistema identifique al usuario durante el procesamiento de la petición.
 
@@ -397,7 +397,7 @@ Si el token no es válido o el usuario ya no existe, la petición continúa sin 
 ```
 </details>
 
-**Clase `SecurityConfig.java`:**
+- **Clase `SecurityConfig.java`:**
 
 Esta clase centraliza la configuración de seguridad de la API. En ella se establecen las reglas de acceso a los distintos endpoints, indicando cuáles son públicos, cuáles requieren autenticación y qué roles tienen permisos para acceder a cada recurso.
 
@@ -464,7 +464,7 @@ Los paquetes `repository` y `service` contienen las clases encargadas del acceso
 
 Aunque existen varios repositorios y servicios para gestionar las diferentes funcionalidades del sistema, en este apartado se destacará el servicio `BloqueoCalendarioService`, por ser uno de los más relevantes. En concreto, se explicará el método encargado de registrar y eliminar bloqueos de días en el calendario.
 
-**Clase `BloqueoCalendarioServiceImpl.java`:**
+- **Clase `BloqueoCalendarioServiceImpl.java`:**
 
 El método `bloquearCalendario` permite bloquear uno o varios días del calendario dentro de un intervalo de fechas. Para ello, primero valida los parámetros recibidos y comprueba que el intervalo no supere el máximo de días permitido.
 
@@ -532,7 +532,393 @@ El paquete `controller` contiene los controladores REST de la API. Estos se enca
 
 ### 8.4.2. Escritorio (C# / .NET)
 
+#### Modelos (`Models`)
 
+El paquete `Models` contiene las clases `DiaCalendario` y `TipoDia`, que representan los datos relacionados con los días del calendario. Su estructura es equivalente a la de las clases correspondientes de la API, por lo que no presentan diferencias relevantes.
+
+#### Servicios (`Services`)
+
+El paquete `Services` contiene las clases encargadas de gestionar la comunicación con la API REST, la autenticación y el estado de la sesión del usuario.
+
+- **Clase `ApiClient.cs`:**
+
+Esta clase centraliza las peticiones HTTP a la API REST. Permite realizar operaciones de autenticación, consultar y modificar los datos de los profesores y gestionar los bloqueos del calendario. También se encarga de incluir el token JWT en las peticiones que requieren autenticación y de gestionar las respuestas y posibles errores del servidor.
+
+Además, contiene los <abbr title="Data Transfer Objects">DTO</abbr> utilizados para representar los datos intercambiados con la API.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos EnviarAsync() y ComprobarRespuesta()</summary>
+
+```csharp
+    private async Task<HttpResponseMessage> EnviarAsync(
+        HttpMethod metodo, string ruta, object? cuerpo = null, string? token = null)
+    {
+        using var peticion = new HttpRequestMessage(metodo, ruta);
+
+        if (token != null)
+            peticion.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (cuerpo != null)
+            peticion.Content = JsonContent.Create(cuerpo, options: JsonOpts);
+
+        try
+        {
+            return await _http.SendAsync(peticion);
+        }
+        catch (TaskCanceledException ex)
+        {
+            throw new ApiException("El servidor no responde (tiempo de espera agotado).", null, ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ApiException("No se pudo conectar con el servidor. Comprueba que la API está en marcha.", null, ex);
+        }
+    }
+
+    private static void ComprobarRespuesta(HttpResponseMessage resp)
+    {
+        if (resp.IsSuccessStatusCode) return;
+
+        ApiException error = resp.StatusCode switch
+        {
+            HttpStatusCode.Unauthorized => new SesionExpiradaException(),
+            HttpStatusCode.Forbidden => new SinPermisosException(),
+            HttpStatusCode.BadRequest => new ApiException(
+                "La API rechazó los datos enviados. Revisa las fechas (el rango máximo es de 366 días).", resp.StatusCode),
+            _ => new ApiException($"Error del servidor ({(int)resp.StatusCode}).", resp.StatusCode)
+        };
+        throw error;
+    }
+```
+</details>
+
+- **Clase `ApiExceptions.cs`:**
+
+Contiene las excepciones personalizadas utilizadas para representar los errores de comunicación con la API, así como los problemas relacionados con la caducidad de la sesión o la falta de permisos.
+
+- **Clase `AuthService.cs`:**
+
+Esta clase centraliza la lógica de autenticación. Permite iniciar sesión, comprobando que el usuario tenga un rol autorizado para utilizar la aplicación, y verificar la validez de la sesión antes de realizar las operaciones.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos LoginAsync() y VerificarSesionAsync()</summary>
+
+```csharp
+    public async Task LoginAsync(string email, string contrasena)
+    {
+        var respuesta = await _api.LoginAsync(email, contrasena);
+
+        if (string.IsNullOrWhiteSpace(respuesta.Token))
+            throw new ApiException("La API no devolvió un token válido.");
+
+        if (!Roles.PuedeGestionarCalendario(respuesta.Rol))
+            throw new SinPermisosException(
+                "Tu usuario no tiene permisos para usar esta aplicación. Solo pueden acceder gestores y directores.");
+
+        SesionUsuario.Actual.Iniciar(respuesta, email);
+    }
+
+    public async Task<ResultadoVerificacion> VerificarSesionAsync()
+    {
+        var sesion = SesionUsuario.Actual;
+
+        if (!sesion.HayToken)
+            return new(false, true, "Inicia sesión para continuar.");
+
+        if (sesion.TokenCaducado)
+        {
+            sesion.Cerrar();
+            return new(false, true, "Tu sesión ha caducado. Vuelve a iniciar sesión.");
+        }
+
+        try
+        {
+            var perfil = await _api.PerfilAsync(sesion.Token!);
+
+            if (!Roles.PuedeGestionarCalendario(perfil.Rol))
+            {
+                sesion.Cerrar();
+                return new(false, true, "Tu usuario ya no tiene permisos de gestor o director.");
+            }
+
+            sesion.ActualizarRol(perfil.Rol);
+            return ResultadoVerificacion.Ok;
+        }
+        catch (SesionExpiradaException)
+        {
+            sesion.Cerrar();
+            return new(false, true, "Tu sesión ya no es válida. Vuelve a iniciar sesión.");
+        }
+        catch (ApiException ex)
+        {
+            return new(false, false, ex.Message);
+        }
+    }
+```
+</details>
+
+- **Clase `SesionUsuario.cs`:**
+
+Esta clase mantiene en memoria los datos del usuario autenticado, como su token JWT, identificador, nombre, correo electrónico y rol. También permite iniciar y cerrar la sesión, actualizar el rol y comprobar la fecha de caducidad del token.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos Iniciar() y Cerrar()</summary>
+
+```csharp
+    public void Iniciar(LoginRespuesta respuesta, string email)
+    {
+        Token = respuesta.Token;
+        Id = respuesta.Id;
+        Nombre = respuesta.Nombre;
+        Rol = respuesta.Rol;
+        Email = email;
+        CaducaEn = LeerCaducidad(respuesta.Token);
+    }
+
+    public void Cerrar()
+    {
+        Token = null;
+        Id = 0;
+        Nombre = Email = Rol = string.Empty;
+        CaducaEn = null;
+    }
+```
+</details>
+
+#### ViewModels (`ViewModels`)
+
+Esta clase actúa como intermediaria entre la interfaz de usuario y los servicios de la aplicación. Gestiona el estado del calendario, las fechas seleccionadas y los bloqueos, además de proporcionar las operaciones necesarias para comunicarse con la API.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos BloquearRangoAsync() y DesbloquearRangoAsync()</summary>
+
+```csharp
+    public Task<bool> BloquearRangoAsync(DateTime inicio, DateTime fin, TipoDia? tipo, string descripcion) =>
+        EjecutarAsync(async () =>
+        {
+            if (tipo is null)
+            {
+                MostrarError("Selecciona el tipo de día.");
+                return false;
+            }
+
+            var creados = await _api.BloquearAsync(Token, inicio, fin, tipo.Value, descripcion);
+            await RecargarBloqueosAsync();
+
+            int nuevos = creados.Count(b => TryFecha(b.Fecha, out var f) && !EsFinDeSemana(f));
+            if (nuevos > 0)
+                MostrarOk($"{nuevos} días bloqueados");
+            else
+                MostrarOk("Esos días ya estaban bloqueados (o el rango solo contiene fines de semana)");
+            return true;
+        });
+
+    public Task<bool> DesbloquearRangoAsync(DateTime inicio, DateTime fin) =>
+        EjecutarAsync(async () =>
+        {
+            int antes = _dias.Values.Count(d =>
+                d.Bloqueado && d.Fecha >= inicio.Date && d.Fecha <= fin.Date && !EsFinDeSemana(d.Fecha));
+
+            await _api.DesbloquearAsync(Token, inicio, fin);
+            await RecargarBloqueosAsync();
+
+            MostrarOk(antes == 0 ? "No había días bloqueados en el rango" : $"{antes} días desbloqueados");
+            return true;
+        });
+```
+</details>
+
+También se encarga de gestionar el listado de profesores y su actualización, controlar la validez de la sesión y mostrar los mensajes de estado y error correspondientes.
+
+<details>
+  <summary>Clic para ver el código fuente del método ActualizarProfesorAsync()</summary>
+
+```csharp
+    public Task<bool> ActualizarProfesorAsync(ProfesorDto datos, string? nuevaContrasena) =>
+    EjecutarAsync(async () =>
+    {
+        // La API solo permite modificar profesores al rol DIRECTOR: se evita la llamada si no lo es
+        if (!Roles.EsDirector(SesionUsuario.Actual.Rol))
+        {
+            MostrarError("Solo los directores pueden modificar profesores.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(datos.Nombre) || string.IsNullOrWhiteSpace(datos.Apellidos) ||
+            string.IsNullOrWhiteSpace(datos.Dni) || string.IsNullOrWhiteSpace(datos.Email))
+        {
+            MostrarError("Nombre, apellidos, DNI y email son obligatorios.");
+            return false;
+        }
+
+        if (!datos.Email.Contains('@'))
+        {
+            MostrarError("El email no es válido.");
+            return false;
+        }
+
+        var actualizado = await _api.ActualizarProfesorAsync(Token, datos, nuevaContrasena);
+
+        // Se sustituye el profesor en el listado sin volver a descargarlo todo
+        RellenarProfesores(Profesores.Select(p => p.Id == actualizado.Id ? actualizado : p).ToList());
+
+        // Si el director se ha editado a sí mismo, la sesión debe reflejar su rol actual
+        if (actualizado.Id == SesionUsuario.Actual.Id && !string.IsNullOrEmpty(actualizado.Rol))
+            SesionUsuario.Actual.ActualizarRol(actualizado.Rol);
+
+        MostrarOk($"Profesor {actualizado.Nombre} {actualizado.Apellidos} actualizado");
+        return true;
+    });
+```
+</details>
+
+Para mantener sincronizada la información con la interfaz, implementa `INotifyPropertyChanged`, notificando los cambios que se producen en sus propiedades.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos EjecutarAsync() y ComprobarSesionAsync()</summary>
+
+```csharp
+    private async Task<bool> EjecutarAsync(Func<Task<bool>> accion, bool verificarSesion = true)
+    {
+        if (_ocupado) return false;
+        MostrarOk(string.Empty); // un mensaje de una acción o página anterior no debe quedarse en pantalla
+        SetOcupado(true);
+        try
+        {
+            if (verificarSesion && !await ComprobarSesionAsync())
+                return false;
+
+            return await accion();
+        }
+        catch (Exception ex)
+        {
+            ManejarError(ex);
+            return false;
+        }
+        finally
+        {
+            SetOcupado(false);
+        }
+    }
+
+    private async Task<bool> ComprobarSesionAsync()
+    {
+        var resultado = await AuthService.Instancia.VerificarSesionAsync();
+        if (resultado.EsValida) return true;
+
+        if (resultado.RequiereLogin)
+            SesionInvalida?.Invoke(this, resultado.Mensaje);
+        else
+            MostrarError(resultado.Mensaje);
+        return false;
+    }
+```
+</details>
+
+#### Vistas (`Views`)
+
+Las vistas contienen los elementos gráficos y los controles con los que interactúa el usuario. Cada una implementa las acciones necesarias para gestionar su correspondiente pantalla.
+
+- **Clase `LoginView.xaml.cs`:**
+
+Esta clase gestiona la pantalla de inicio de sesión. Comprueba que se hayan introducido el correo electrónico y la contraseña y realiza la petición de autenticación mediante `AuthService`. También se encarga de mostrar los posibles errores y notificar cuándo el inicio de sesión se ha completado correctamente.
+
+<details>
+  <summary>Clic para ver el código fuente del método IntentarLoginAsync()</summary>
+
+```csharp
+    private async Task IntentarLoginAsync()
+    {
+        var email = TxtEmail.Text.Trim();
+        var contrasena = TxtPassword.Password;
+
+        if (email.Length == 0 || contrasena.Length == 0)
+        {
+            MostrarError("Introduce el email y la contraseña.");
+            return;
+        }
+
+        Ocupado(true);
+        try
+        {
+            await AuthService.Instancia.LoginAsync(email, contrasena);
+
+            TxtPassword.Clear();
+            TxtError.Visibility = Visibility.Collapsed;
+            LoginCorrecto?.Invoke(this, EventArgs.Empty);
+        }
+        catch (ApiException ex)
+        {
+            TxtPassword.Clear();
+            MostrarError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            TxtPassword.Clear();
+            MostrarError("Error inesperado al iniciar sesión: " + ex.Message);
+        }
+        finally
+        {
+            Ocupado(false);
+            if (IsVisible) TxtPassword.Focus(); // tras un error, listo para reintentar
+        }
+    }
+```
+</details>
+
+- **Clase `ProfesoresView.xaml.cs`:**
+
+Esta clase gestiona la visualización del listado de profesores. Permite actualizar los datos mostrados y seleccionar un profesor para solicitar su modificación, ya sea mediante el botón correspondiente o haciendo doble clic sobre su fila.
+
+- **Clase `EditarProfesorView.xaml.cs`:**
+
+Esta clase gestiona el formulario de edición de profesores. Carga los datos del profesor seleccionado, permite modificar sus campos y recoge los cambios introducidos para enviarlos al `MainViewModel`, que se encarga de realizar la actualización mediante la API. También permite cancelar la operación sin guardar los cambios.
+
+<details>
+  <summary>Clic para ver el código fuente del método BtnGuardar_Click()</summary>
+
+```csharp
+    private async void BtnGuardar_Click(object sender, RoutedEventArgs e)
+    {
+        if (_profesor is null || DataContext is not MainViewModel vm) return;
+
+        int? codigoPostal = null;
+        var textoCp = TxtCodigoPostal.Text.Trim();
+        if (textoCp.Length > 0)
+        {
+            if (!int.TryParse(textoCp, out var cp) || cp < 0)
+            {
+                vm.NotificarError("El código postal debe ser un número.");
+                return;
+            }
+            codigoPostal = cp;
+        }
+
+        var datos = _profesor.Copiar();
+        datos.Nombre = TxtNombre.Text.Trim();
+        datos.Apellidos = TxtApellidos.Text.Trim();
+        datos.Dni = TxtDni.Text.Trim();
+        datos.Email = TxtEmail.Text.Trim();
+        datos.Telefono = NullSiVacio(TxtTelefono.Text);
+        datos.Direccion = NullSiVacio(TxtDireccion.Text);
+        datos.Localidad = NullSiVacio(TxtLocalidad.Text);
+        datos.CodigoPostal = codigoPostal;
+        datos.Cuerpo = NullSiVacio(TxtCuerpo.Text);
+        datos.Departamento = NullSiVacio(TxtDepartamento.Text);
+        datos.Especialidad = NullSiVacio(TxtEspecialidad.Text);
+        datos.Rol = CmbRol.SelectedItem as string ?? _profesor.Rol;
+
+        if (await vm.ActualizarProfesorAsync(datos, TxtPassword.Password))
+        {
+            Limpiar();
+            Guardado?.Invoke(this, EventArgs.Empty);
+        }
+    }
+```
+</details>
+
+#### Conversores (`Converters`)
+
+El paquete `Converters` contiene los conversores utilizados por la interfaz de usuario para adaptar valores y propiedades a los elementos visuales. Entre ellos se encuentran `DiaBloqueadoOpacidadConverter`, que modifica la opacidad de los días no lectivos o bloqueados; `MinusculasConverter`, que transforma valores a minúsculas; `DiaLectivoHabilitadoConverter`, que impide seleccionar los fines de semana; y `NoNuloConverter`, que comprueba si un valor no es nulo.
 
 ### 8.4.3. Móvil y web (Flutter)
 
