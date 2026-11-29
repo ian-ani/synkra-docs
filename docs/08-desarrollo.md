@@ -922,10 +922,633 @@ El paquete `Converters` contiene los conversores utilizados por la interfaz de u
 
 ### 8.4.3. Móvil y web (Flutter)
 
-- Fragmentos de código representativos.
-- Explicación de las funciones, clases o métodos principales.
-- Explicación de la conexión con la base de datos.
-- Gestión de errores y excepciones, cuando proceda.
+#### Modelos (`models`)
+
+El paquete `models` contiene las clases `Bloqueo`, `Profesor` y `SesionHorario`, que representan los datos utilizados por la aplicación móvil/web para gestionar los bloqueos del calendario, la información de los profesores y las sesiones del horario.
+
+#### Pantallas (`pages`)
+
+- **Calendario escolar (`CalendarScreen`):**
+
+Esta pantalla muestra el calendario escolar, incluyendo los días festivos, periodos vacacionales, evaluaciones y otros días no lectivos. Obtiene esta información de la API y permite consultar los eventos asociados a cada día, así como visualizar el calendario en diferentes formatos (mes, dos semanas o semana).
+
+- **Calendario de solicitudes (`SolicitudCalendarScreen`):**
+
+Esta pantalla permite consultar el calendario de días disponibles para solicitar días moscosos. Obtiene de la API los días que ya están bloqueados y los muestra en el calendario para que el usuario pueda identificarlos y evitar seleccionarlos al realizar una solicitud. También permite seleccionar días y acceder al formulario de solicitud, cuya funcionalidad está todavía en desarrollo.
+
+<details>
+  <summary>Clic para ver el código fuente del método _check()</summary>
+
+```dart
+  Future<void> _loadEvents() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final bloqueos = await ApiClient.instance.bloqueos();
+      if (!mounted) return;
+      setState(() {
+        _events = eventosDesdeBloqueos(bloqueos);
+        _loading = false;
+      });
+      // Refresca la lista del día seleccionado con los datos nuevos
+      if (_selectedDay != null) {
+        _selectedEvents.value = _getEventsForDay(_selectedDay!);
+      }
+    } on UnauthorizedException {
+      // Token caducado: de vuelta al login
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        'login_screen',
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+```
+</details>
+
+- **Inicio (`HomeScreen`):**
+
+Esta pantalla actúa como página principal de la aplicación y ofrece acceso a sus funcionalidades principales: solicitar días moscosos, consultar el historial de solicitudes, acceder a los datos del centro y visualizar el calendario escolar. También permite acceder al perfil del usuario.
+
+- **Inicio de sesión (`LoginScreen`):**
+
+Esta pantalla permite al usuario autenticarse mediante su correo electrónico y contraseña. Comprueba que ambos campos estén informados, envía las credenciales al servicio de autenticación y, si el acceso es correcto, redirige al usuario a la pantalla principal. En caso de error, muestra el mensaje correspondiente.
+
+<details>
+  <summary>Clic para ver el código fuente del método _login()</summary>
+
+```dart
+  Future<void> _login() async {
+    if (_loading) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = 'Escribe el email y la contraseña');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      await AuthService.instance.login(email, password);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed('home_screen');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+```
+</details>
+
+- **Control de acceso (`AuthGate`):**
+
+Esta clase comprueba al iniciar la aplicación si existe una sesión guardada y si el token de autenticación sigue siendo válido. En función del resultado, redirige al usuario a la pantalla principal o al inicio de sesión. Si no se puede contactar con el servidor, muestra un aviso y permite reintentar la comprobación.
+
+<details>
+  <summary>Clic para ver el código fuente del método _check()</summary>
+
+```dart
+  Future<void> _check() async {
+    setState(() => _error = null);
+    try {
+      final valid = await AuthService.instance.restoreSession();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacementNamed(
+        valid ? 'home_screen' : 'login_screen',
+      );
+    } catch (e) {
+      // Sin conexión o servidor caído: no sabemos si el token vale, no se borra
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    }
+  }
+```
+</details>
+
+- **Perfil de usuario (`UserScreen`):**
+
+Esta pantalla muestra los datos personales y profesionales del profesor autenticado, junto con su horario semanal obtenido de la API. También permite cambiar la contraseña, modificar el tema visual de la aplicación y cerrar la sesión.
+
+<details>
+  <summary>Clic para ver el código fuente del método _load()</summary>
+
+```dart
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final profesor = await ApiClient.instance.me();
+      AuthService.instance.profesor = profesor;
+
+      // El horario es secundario: si falla, el perfil se muestra igualmente
+      var sesiones = _sesiones;
+      final dni = profesor.dni;
+      if (dni != null && dni.isNotEmpty) {
+        try {
+          sesiones = await ApiClient.instance.sesionesProfesor(dni);
+        } on UnauthorizedException {
+          rethrow; // lo recoge el catch de abajo y manda al login
+        } on ApiException catch (e) {
+          debugPrint('Horario: ${e.message} (${e.statusCode})');
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _profesor = profesor;
+        _sesiones = sesiones;
+        _loading = false;
+      });
+    } on UnauthorizedException {
+      _goToLogin();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.message;
+        _loading = false;
+      });
+    }
+  }
+```
+</details>
+
+#### Servicios (`services`)
+
+- **Clase `ApiClient`:**
+
+Esta clase centraliza la comunicación entre la aplicación Flutter y la API REST. Se encarga de realizar las peticiones HTTP, incorporar el token JWT en aquellas que requieren autenticación y procesar las respuestas recibidas para convertir los datos en objetos de los modelos correspondientes. También gestiona los errores que pueden producirse durante la comunicación con el servidor.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos _send() y _getAuth()</summary>
+
+```dart
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    try {
+      return await request().timeout(ApiConfig.timeout);
+    } on TimeoutException {
+      throw const ApiException('El servidor no responde. Inténtalo de nuevo.');
+    } on SocketException {
+      throw const ApiException('No se pudo conectar con el servidor.');
+    } on http.ClientException {
+      throw const ApiException('No se pudo conectar con el servidor.');
+    }
+  }
+
+  /// Petición autenticada (cabecera Authorization: Bearer <token>).
+  Future<dynamic> _getAuth(String path, [Map<String, String>? query]) async {
+    final token = await TokenStorage.read();
+    if (token == null) throw const UnauthorizedException();
+
+    final response = await _send(() => http.get(
+          _uri(path, query),
+          headers: {'Authorization': 'Bearer $token'},
+        ));
+
+    if (response.statusCode == 401) {
+      await TokenStorage.clear();
+      throw const UnauthorizedException();
+    }
+    if (response.statusCode != 200) {
+      throw ApiException('Error del servidor (${response.statusCode})',
+          statusCode: response.statusCode);
+    }
+    return jsonDecode(utf8.decode(response.bodyBytes));
+  }
+```
+</details>
+
+<details>
+  <summary>Clic para ver el código fuente del método bloqueos()</summary>
+
+```dart
+  Future<List<Bloqueo>> bloqueos() async {
+    final json = await _getAuth('/bloqueados') as List<dynamic>;
+    return json
+        .map((e) => Bloqueo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+```
+</details>
+
+<details>
+  <summary>Clic para ver el código fuente del método cambiarContrasena()</summary>
+
+```dart
+Future<void> cambiarContrasena(String actual, String nueva) async {
+    final token = await TokenStorage.read();
+    if (token == null) throw const UnauthorizedException();
+
+    final response = await _send(() => http.put(
+          _uri('/auth/contrasena'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'contrasenaActual': actual,
+            'contrasenaNueva': nueva,
+          }),
+        ));
+
+    if (response.statusCode == 401) {
+      // OJO: si la API lanza un 400 (contraseña actual incorrecta, nueva no
+      // válida...), Spring lo reenvía a /error y, como /error no está permitida
+      // en SecurityConfig, acaba llegando como 401. Para no echar al usuario
+      // por error, se comprueba si el token sigue valiendo con /auth/me.
+      try {
+        await me();
+      } on UnauthorizedException {
+        rethrow; // el token sí ha caducado (me() ya lo ha borrado)
+      }
+      throw const ApiException(
+          'No se pudo cambiar: revisa la contraseña actual '
+          '(la nueva debe tener 8 caracteres o más y ser distinta)',
+          statusCode: 400);
+    }
+    if (response.statusCode == 400) {
+      // La API manda {"message": "..."} (server.error.include-message=always)
+      String mensaje = 'No se pudo cambiar la contraseña';
+      try {
+        final json = jsonDecode(utf8.decode(response.bodyBytes));
+        final m = json is Map ? json['message'] : null;
+        if (m is String && m.isNotEmpty) mensaje = m;
+      } catch (_) {}
+      throw ApiException(mensaje, statusCode: 400);
+    }
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw ApiException('Error del servidor (${response.statusCode})',
+          statusCode: response.statusCode);
+    }
+  }
+```
+</details>
+
+- **Clase `AuthService`:**
+
+Esta clase gestiona la sesión del usuario durante el uso de la aplicación. Coordina las operaciones de autenticación con ApiClient y mantiene los datos del profesor autenticado. También permite recuperar una sesión existente al abrir la aplicación y cerrarla cuando el usuario lo solicita.
+
+<details>
+  <summary>Clic para ver el código fuente de la clase AuthService</summary>
+
+```dart
+class AuthService {
+  AuthService._();
+  static final AuthService instance = AuthService._();
+
+  Profesor? profesor;
+
+  Future<void> login(String email, String contrasena) async {
+    await ApiClient.instance.login(email, contrasena);
+    profesor = await ApiClient.instance.me();
+  }
+
+  /// Al abrir la app: si hay token guardado, el servidor decide si vale.
+  /// Devuelve true si hay sesión válida.
+  /// Lanza ApiException si no se pudo comprobar (sin conexión, servidor caído).
+  Future<bool> restoreSession() async {
+    final token = await TokenStorage.read();
+    if (token == null) return false;
+    try {
+      profesor = await ApiClient.instance.me();
+      return true;
+    } on UnauthorizedException {
+      profesor = null; // token caducado: ApiClient ya lo ha borrado
+      return false;
+    }
+  }
+
+  Future<void> logout() async {
+    profesor = null;
+    await TokenStorage.clear();
+  }
+}
+```
+</details>
+
+- **Clase `TokenStorage`:**
+
+Esta clase se encarga de almacenar de forma persistente el token JWT en el dispositivo mediante `SharedPreferences`. Proporciona métodos para guardar, recuperar y eliminar el token, permitiendo mantener la sesión del usuario entre distintos usos de la aplicación.
+
+- **Clase `ApiConfig`:**
+
+Esta clase centraliza los parámetros de conexión con la API. Define la URL base del servidor en función de la plataforma desde la que se ejecuta la aplicación, permite establecer una dirección alternativa mediante la variable de entorno `API_URL` y establece el tiempo máximo de espera de las peticiones.
+
+#### Útiles (`utils`)
+
+- **Clase `utils`:**
+
+Este archivo contiene funciones auxiliares utilizadas por los calendarios para organizar y representar los eventos obtenidos de la API. También define las constantes `kToday`, `kFirstDay` y `kLastDay`, que establecen la fecha actual y los límites del intervalo temporal que pueden mostrar los calendarios.
+
+*Nota: Por el momento, no se ha implementado la gestión de solicitudes guardadas, por lo que la funcionalidad relacionada con su consulta y representación queda pendiente de desarrollo.*
+
+#### Componentes (`widget`)
+
+- **Clase `HorarioSemanal`:**
+
+Este componente se encarga de mostrar el horario semanal de un profesor a partir de las sesiones recibidas. Agrupa las sesiones por día de la semana y las ordena según su hora de inicio. Para representarlas utiliza componentes `Chip` de Flutter y, si el profesor no tiene sesiones asignadas, muestra un mensaje indicándolo.
+
+<details>
+  <summary>Clic para ver el código fuente del método build()</summary>
+
+```dart
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    if (sesiones.isEmpty) {
+      return Text('Sin sesiones asignadas', style: textTheme.bodyLarge);
+    }
+
+    // Agrupa por día y ordena por hora ("08:30" ordena bien como texto)
+    final porDia = <int, List<SesionHorario>>{};
+    for (final s in sesiones) {
+      porDia.putIfAbsent(s.diaSemana, () => []).add(s);
+    }
+    for (final lista in porDia.values) {
+      lista.sort((a, b) => a.horaInicio.compareTo(b.horaInicio));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final dia in _dias.entries)
+          if (porDia[dia.key]?.isNotEmpty ?? false)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(dia.value,
+                      style: textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final s in porDia[dia.key]!)
+                        Chip(
+                          label: Text('${s.horaInicio} · ${s.codGrupo}'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+```
+</details>
+
+- **Clase `NavBar`:**
+
+Este componente implementa la barra de navegación inferior de la aplicación mediante `NavigationBar` de Flutter. Permite desplazarse entre las principales secciones de la aplicación: inicio, calendario de solicitudes y perfil. Recibe como parámetro el índice de la sección actual y actualiza la navegación cuando el usuario selecciona otra opción.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos initState() y build()</summary>
+
+```dart
+  @override
+  void initState() {
+    super.initState();
+    currentPageIndex = widget.currentIndex;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationBarTheme(
+      // Asi no hay que repetir algunos colores en muchas propiedades
+      data: NavigationBarThemeData(
+        backgroundColor: Colors.indigoAccent,
+        indicatorColor: Colors.amber,
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>(
+          (states) => const IconThemeData(color: Colors.white),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>(
+          (states) => const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+          ),
+        ),
+      ),
+      child: NavigationBar(
+        backgroundColor: Colors.indigoAccent,
+        labelBehavior: labelBehavior,
+        selectedIndex: currentPageIndex,
+        onDestinationSelected: (int index) {
+            // Si es el indice actual, no hacer nada
+            if (index == currentPageIndex) return;
+            currentPageIndex = index;
+
+            if (currentPageIndex == 0) {
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                'home_screen',
+                (route) => false,
+              );
+            } else if (currentPageIndex == 1) {
+              Navigator.pushNamedAndRemoveUntil(
+                context, 
+                'solicitud_calendar_screen',
+                (route) => false,
+              );
+            } else if (currentPageIndex == 2) {
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                'user_screen',
+                (route) => false,
+              );
+            }
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Inicio',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month),
+            label: 'Calendario',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Perfil',
+          ),
+        ],
+      )
+    );
+  }
+```
+</details>
+
+- **Clase `PasswordDialogBox`:**
+
+Este componente implementa un cuadro de diálogo para cambiar la contraseña del usuario. Solicita la contraseña actual y la nueva contraseña, junto con su repetición, y comprueba que los campos estén completos, que la nueva contraseña tenga al menos ocho caracteres, que ambas contraseñas nuevas coincidan y que la nueva sea distinta de la actual.
+
+Si las comprobaciones son correctas, realiza la petición correspondiente a la API mediante `ApiClient`. También gestiona los posibles errores y muestra el resultado de la operación al usuario.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos dispose() y _cambiar()</summary>
+
+```dart
+  @override
+  void dispose() {
+    _actualController.dispose();
+    _nuevaController.dispose();
+    _repetirController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cambiar() async {
+    final actual = _actualController.text;
+    final nueva = _nuevaController.text;
+
+    if (actual.isEmpty || nueva.isEmpty) {
+      setState(() => _error = 'Rellena todos los campos');
+      return;
+    }
+    if (nueva.length < 8) {
+      setState(() => _error = 'La nueva contraseña debe tener al menos 8 caracteres');
+      return;
+    }
+    if (nueva != _repetirController.text) {
+      setState(() => _error = 'Las contraseñas nuevas no coinciden');
+      return;
+    }
+    if (nueva == actual) {
+      setState(() => _error = 'La nueva contraseña debe ser distinta');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+  }
+```
+</details>
+
+- **Clase `PasswordField`:**
+
+Este componente implementa un campo de texto reutilizable para introducir contraseñas. Permite mostrar u ocultar el contenido introducido mediante un botón con un icono de visibilidad y admite recibir un controlador y una función para gestionar el envío del texto.
+
+<details>
+  <summary>Clic para ver el código fuente del método build()</summary>
+
+```dart
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: widget.controller,
+      onSubmitted: widget.onSubmitted,
+      obscureText: _obscureText,
+      cursorColor: Colors.indigoAccent,
+      decoration: InputDecoration(
+        prefixIcon: Icon(Icons.lock),
+        labelText: 'Contraseña', 
+        floatingLabelStyle: TextStyle(
+          color: Colors.indigoAccent,
+        ),
+        focusedBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: Colors.indigoAccent),
+        ),
+        suffixIcon: IconButton(
+          icon: Icon(_obscureText ? Icons.visibility : Icons.visibility_off),
+          onPressed: () {
+            setState(() {
+              _obscureText = !_obscureText;
+            });
+          }
+        ),
+      )
+    );
+  }
+```
+</details>
+
+#### Archivo principal (`main`)
+
+El último, pero no menos importante, es el archivo principal que constituye el punto de entrada (*entrypoint*) de la aplicación Flutter y se encarga de realizar su inicialización y configuración general.
+
+En primer lugar, inicializa los formatos de fecha en español mediante la librería `intl`. A continuación, configura la aplicación mediante `MaterialApp`, definiendo los temas claro y oscuro, el modo visual inicial y las rutas que permiten navegar entre las distintas pantallas. También utiliza un `ValueNotifier` para gestionar los cambios de tema de forma global.
+
+<details>
+  <summary>Clic para ver el código fuente del archivo principal</summary>
+
+```dart
+final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.system);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializa los formatos de fecha para español
+  await initializeDateFormatting('es_ES', null);
+
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  static const _dark = Color(0xFF171717);
+  static const _light = Color(0xFFFAFAFA);
+
+  @override
+  Widget build(BuildContext context) {
+    // Aqui se escucha si han habido cambios de tema a nivel global
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeNotifier,
+      builder: (context, currentThemeMode, child) {
+        return MaterialApp(
+              theme: ThemeData(
+                useMaterial3: true,
+                colorSchemeSeed: _light,
+              ),
+              darkTheme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.dark,
+                colorSchemeSeed: _dark,
+                scaffoldBackgroundColor: _dark,
+              ),
+              // En que tema actual se encuentra (oscuro/claro)
+              themeMode: currentThemeMode,
+              debugShowCheckedModeBanner: false,
+              home: HomeScreen(),
+              routes: {
+                'home_screen': (_) => HomeScreen(),
+                'calendar_screen': (_) => CalendarScreen(),
+                'solicitud_calendar_screen': (_) => SolicitudCalendarScreen(),
+                'user_screen': (_) => UserScreen(),
+                'login_screen': (_) => LoginScreen(),
+              },
+            );
+      }
+    );
+  }
+}
+```
+</details>
 
 ## 8.5. Librerías y dependencias
 
