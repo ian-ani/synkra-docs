@@ -218,6 +218,324 @@ Por último, se muestra información relacionada con el centro en el que trabaja
 
 ## 8.4. Código fuente
 
+Se va a proceder a hablar de las funciones y clases más importantes de cada apartado.
+
+### 8.4.1. API (Spring Boot / Java)
+
+#### Seguridad
+
+La implementación de los mecanismos de seguridad de la API se encuentra principalmente en las clases `DataInitializer.java`, `OpenApiConfig.java` y `AuthController.java`, así como en las distintas clases del paquete `security`.
+
+Estas clases se encargan de implementar los distintos componentes relacionados con la autenticación, la autorización y la gestión de tokens JWT.
+
+**Clase `DataInitializer.java`:**
+
+Esta clase crea un usuario inicial con el rol `DIRECTOR` si la base de datos todavía no contiene ningún profesor y se han configurado las credenciales necesarias. Esto permite disponer de un primer usuario con permisos de gestión para acceder al sistema.
+
+<details>
+  <summary>Clic para ver el código fuente de la clase</summary>
+
+```java
+@Component
+public class DataInitializer implements CommandLineRunner {
+
+    @Autowired
+    private ProfesorRepository profesorRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Value("${app.admin.email:}")
+    private String adminEmail;
+
+    @Value("${app.admin.password:}")
+    private String adminPassword;
+
+    @Override
+    public void run(String... args) {
+        if (profesorRepository.count() > 0 || adminEmail.isBlank() || adminPassword.isBlank()) {
+            return;
+        }
+        Profesor director = new Profesor();
+        director.setNombre("Admin");
+        director.setApellidos("Director");
+        director.setEmail(adminEmail);
+        director.setContrasena(passwordEncoder.encode(adminPassword));
+        director.setRol(Rol.DIRECTOR);
+        profesorRepository.save(director);
+        System.out.println("Creado el primer DIRECTOR: " + adminEmail);
+    }
+}
+```
+</details>
+
+**Clase `OpenApiConfig.java`:**
+
+Esta clase define la configuración de la documentación de la API, incluyendo su título, versión y descripción. También establece el esquema de seguridad utilizado para la autenticación mediante tokens JWT, indicando que se trata de un mecanismo HTTP de tipo *Bearer*.
+
+**Clase `AuthController.java`:**
+
+Esta clase implementa los endpoints relacionados con la autenticación de los usuarios.
+
+<details>
+  <summary>Clic para ver el código fuente del método login()</summary>
+
+```java
+    @PostMapping("/login")
+    public LoginResponse login(@RequestBody LoginRequest request) {
+        if (request.email() == null || request.contrasena() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email y contraseña son obligatorios");
+        }
+
+        try {
+            // Spring busca el profesor por email y compara la contraseña con el hash BCrypt
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.email(), request.contrasena()));
+        } catch (AuthenticationException e) {
+            // Mismo mensaje si falla el email o la contraseña, para no revelar qué emails existen
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas");
+        }
+
+        Profesor profesor = profesorService.findByEmail(request.email()).orElseThrow();
+        return new LoginResponse(
+                jwtService.generateToken(profesor),
+                profesor.getId(),
+                profesor.getNombre(),
+                profesor.getRol());
+    }
+```
+</details>
+
+El endpoint `/login` permite iniciar sesión mediante el correo electrónico y la contraseña. Primero comprueba que ambos campos se hayan proporcionado; en caso contrario, devuelve un error `400 (BAD_REQUEST)`. A continuación, utiliza el método `authenticate()` de `AuthenticationManager` para verificar las credenciales. Si la autenticación falla, devuelve un error `401 (UNAUTHORIZED)`. Si es correcta, genera un token JWT y devuelve una respuesta de tipo `LoginResponse` que contiene dicho token, el identificador, el nombre y el rol del profesor.
+
+<details>
+  <summary>Clic para ver el código fuente del método me()</summary>
+
+```java
+@GetMapping("/me")
+    public Profesor me(Authentication authentication) {
+        return profesorService.findByEmail(authentication.getName()).orElseThrow();
+    }
+```
+</details>
+
+Por otro lado, el endpoint `/me` permite obtener los datos del profesor autenticado a partir de su correo electrónico, extraído del objeto `Authentication`. Este endpoint requiere un token válido y permite consultar el perfil independientemente del rol del usuario.
+
+**Clase `JwtService.java`:**
+
+Esta clase se encarga de generar y validar los tokens JWT utilizados para la autenticación (ver extracto de código a continuación). Al generar un token, incluye el correo electrónico del profesor, su rol y las fechas de emisión y caducidad. Además, el token se firma mediante una clave secreta para evitar que pueda ser modificado sin que se detecte.
+
+También proporciona métodos para comprobar la validez del token y extraer de él el correo electrónico del usuario (ver extracto de código a continuación).
+
+<details>
+  <summary>Clic para ver el código fuente del método generateToken()</summary>
+
+```java
+    public String generateToken(Profesor profesor) {
+        Date ahora = new Date();
+        return Jwts.builder()
+                .subject(profesor.getEmail())
+                .claim("rol", profesor.getRol().name())
+                .issuedAt(ahora)
+                .expiration(new Date(ahora.getTime() + expirationMs))
+                .signWith(key)
+                .compact();
+    }
+```
+</details>
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos isValid() y parse()</summary>
+
+```java
+    public boolean isValid(String token) {
+            try {
+                parse(token);
+                return true;
+            } catch (JwtException | IllegalArgumentException e) {
+                return false;
+            }
+        }
+
+    private Claims parse(String token) {
+        return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+    }
+```
+</details>
+
+**Clase `JwtAuthFilter.java`:**
+
+Esta clase se encarga de comprobar si las peticiones recibidas incluyen un token JWT válido en la cabecera `Authorization`. Si el token es válido, extrae el correo electrónico del usuario y lo busca en la base de datos para cargar sus datos y permisos. A continuación, establece su autenticación en el contexto de seguridad de Spring, permitiendo que el sistema identifique al usuario durante el procesamiento de la petición.
+
+Si el token no es válido o el usuario ya no existe, la petición continúa sin autenticar, por lo que se aplicarán las restricciones de acceso correspondientes.
+
+<details>
+  <summary>Clic para ver el código fuente del método doFilterInternal()</summary>
+
+```java
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain chain) throws ServletException, IOException {
+
+        String header = request.getHeader("Authorization");
+
+        if (header != null && header.startsWith("Bearer ")) {
+            String token = header.substring(7);
+
+            if (jwtService.isValid(token)) {
+                try {
+                    UserDetails user = userDetailsService.loadUserByUsername(jwtService.extractEmail(token));
+                    var auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                } catch (UsernameNotFoundException ignored) { }
+            }
+        }
+
+        chain.doFilter(request, response);
+    }
+```
+</details>
+
+**Clase `SecurityConfig.java`:**
+
+Esta clase centraliza la configuración de seguridad de la API. En ella se establecen las reglas de acceso a los distintos endpoints, indicando cuáles son públicos, cuáles requieren autenticación y qué roles tienen permisos para acceder a cada recurso.
+
+También configura el funcionamiento de la autenticación mediante tokens JWT, estableciendo un sistema sin sesiones en el servidor e incorporando el filtro `JwtAuthFilter` al proceso de seguridad.
+
+<details>
+  <summary>Clic para ver el código fuente del método filterChain()</summary>
+
+```java
+@Bean
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtFilter) throws Exception {
+        http
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/auth/login").permitAll()
+
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+
+                .requestMatchers(HttpMethod.GET, "/bloqueados/**").authenticated()
+                .requestMatchers("/bloqueados/**").hasAnyRole("GESTOR", "DIRECTOR")
+
+                .requestMatchers(HttpMethod.GET, "/sesiones/**").authenticated()
+                .requestMatchers("/sesiones/**").hasAnyRole("GESTOR", "DIRECTOR")
+
+                .requestMatchers(HttpMethod.GET, "/grupos/**").authenticated()
+                .requestMatchers("/grupos/**").hasAnyRole("GESTOR", "DIRECTOR")
+
+                .requestMatchers("/profesores/**").hasAnyRole( "DIRECTOR")
+
+                .anyRequest().authenticated())
+            .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
+```
+</details>
+
+Por último, define el mecanismo de hash de las contraseñas mediante `BCryptPasswordEncoder`, que utiliza un *salt* para protegerlas antes de almacenarlas en la base de datos.
+
+<details>
+  <summary>Clic para ver el código fuente del método passwordEncoder()</summary>
+
+```java
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+```
+</details>
+
+#### Dominio (`domain`)
+
+Las clases del paquete `domain` representan las entidades del modelo de datos de la aplicación, definiendo sus atributos, claves primarias, relaciones y demás características. Estas clases se corresponden con las tablas de la base de datos y su estructura se detalla en el apartado [6.3. Diccionario de datos](06-modelo_datos.md/#63-diccionario-de-datos).
+
+Para su implementación se utilizan **JPA** y **Hibernate** para el mapeo objeto-relacional, **Lombok** para reducir código repetitivo (*boilerplate* en inglés) y **Jakarta Validation** para definir restricciones de validación sobre los atributos.
+
+También se incluye un paquete auxiliar `enums` que contienen las enumeraciones utilizar para representar valores como roles o tipos de bloqueo.
+
+#### Repositorios (`repository`) y servicios (`service`)
+
+Los paquetes `repository` y `service` contienen las clases encargadas del acceso a los datos y de la lógica de negocio, respectivamente. En conjunto, permiten realizar las operaciones <abbr title="Create-Read-Update-Delete">CRUD</abbr> necesarias sobre las distintas entidades de la aplicación.
+
+Aunque existen varios repositorios y servicios para gestionar las diferentes funcionalidades del sistema, en este apartado se destacará el servicio `BloqueoCalendarioService`, por ser uno de los más relevantes. En concreto, se explicará el método encargado de registrar y eliminar bloqueos de días en el calendario.
+
+**Clase `BloqueoCalendarioServiceImpl.java`:**
+
+El método `bloquearCalendario` permite bloquear uno o varios días del calendario dentro de un intervalo de fechas. Para ello, primero valida los parámetros recibidos y comprueba que el intervalo no supere el máximo de días permitido.
+
+A continuación, consulta los días que ya están bloqueados en ese intervalo y genera nuevos registros únicamente para las fechas que todavía no tienen un bloqueo asociado. De esta forma, se evita duplicar bloqueos y se conservan los datos originales de los días que ya estaban bloqueados.
+
+Por último, guarda los nuevos registros en la base de datos mediante el método `saveAll()` del repositorio.
+
+Por su parte, el método `desbloquearDias()` permite eliminar los bloqueos existentes dentro de un intervalo de fechas. Antes de realizar la operación, comprueba que la fecha final no sea anterior a la inicial y, si el intervalo es válido, elimina los registros correspondientes mediante el repositorio.
+
+<details>
+  <summary>Clic para ver el código fuente de los métodos bloquearCalendario() y desbloquearDias()</summary>
+
+```java
+    @Override
+    @Transactional
+    public List<BloqueoCalendario> bloquearCalendario(LocalDate inicio, LocalDate fin, Tipo tipo, String comentario) {
+        if (inicio == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'fechaInicio' es obligatoria");
+        }
+        if (fin == null) {
+            fin = inicio; // un solo día
+        }
+        if (fin.isBefore(inicio)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'fechaFin' no puede ser anterior a 'fechaInicio'");
+        }
+        if (tipo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'tipo' es obligatorio");
+        }
+        if (inicio.datesUntil(fin.plusDays(1)).count() > MAX_DIAS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El rango no puede superar " + MAX_DIAS + " días");
+        }
+
+        // Días ya bloqueados dentro del rango: se respetan tal cual (con su tipo y comentario originales)
+        Set<LocalDate> yaBloqueados = bloqueoCalendarioRepository
+                .findByFechaBetweenOrderByFechaAsc(inicio, fin)
+                .stream()
+                .map(BloqueoCalendario::getFecha)
+                .collect(Collectors.toSet());
+
+        // Una fila por día, saltándose los que ya existen
+        List<BloqueoCalendario> nuevos = new ArrayList<>();
+        for (LocalDate dia = inicio; !dia.isAfter(fin); dia = dia.plusDays(1)) {
+            if (!yaBloqueados.contains(dia)) {
+                nuevos.add(new BloqueoCalendario(null, dia, tipo, comentario));
+            }
+        }
+
+        return bloqueoCalendarioRepository.saveAll(nuevos);
+    }
+
+    @Override
+    @Transactional
+    public void desbloquearDias(LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'hasta' no puede ser anterior a 'desde'");
+        }
+        bloqueoCalendarioRepository.deleteByFechaBetween(desde, hasta);
+    }
+```
+</details>
+
+#### Controladores (`controller`)
+
+El paquete `controller` contiene los controladores REST de la API. Estos se encargan de definir los distintos endpoints y gestionar las peticiones HTTP recibidas desde las aplicaciones cliente, delegando la lógica de negocio en los servicios correspondientes y devolviendo las respuestas adecuadas.
+
+### 8.4.2. Escritorio (C# / .NET)
+
+
+
+### 8.4.3. Móvil y web (Flutter)
+
 - Fragmentos de código representativos.
 - Explicación de las funciones, clases o métodos principales.
 - Explicación de la conexión con la base de datos.
