@@ -15,19 +15,157 @@ El diseño de las interfaces puede verse sujeto a cambios y no reflejar el aspec
 
 ### 4.2.1. Diseño de la interfaz de escritorio
 
-![Interfaz de escritorio para inicio de sesión](assets/escritorio/escritorio_login.png)
+<details>
+  <summary>Mockup de la interfaz (haz clic para ver)</summary>
+  <br>
+  <table style="width:100%; border:none;">
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/mockups/escritorio_login.png" class="glightbox">
+          <img src="/assets/escritorio/mockups/escritorio_login.png" alt="Inicio de sesión">
+        </a>
+        <br><b>Inicio de sesión</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/mockups/escritorio_calendario.png" class="glightbox">
+          <img src="/assets/escritorio/mockups/escritorio_calendario.png" alt="Calendario del director">
+        </a>
+        <br><b>Calendario del director</b>
+      </td>
+    </tr>
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/mockups/escritorio_calendario2.png" class="glightbox">
+          <img src="/assets/escritorio/mockups/escritorio_calendario2.png" alt="Calendario del gestor">
+        </a>
+        <br><b>Calendario del gestor</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/mockups/escritorio_solicitud.png" class="glightbox">
+          <img src="/assets/escritorio/mockups/escritorio_solicitud.png" alt="Solicitud del día moscoso">
+        </a>
+        <br><b>Solicitud del día moscoso</b>
+      </td>
+    </tr>
+  </table>
+</details>
 
-![Interfaz de escritorio para el calendario del director](assets/escritorio/escritorio_calendario.png)
-
-![Interfaz de escritorio para el calendario del gestor](assets/escritorio/escritorio_calendario2.png)
-
-![Interfaz de escritorio para la solicitud del día moscoso](assets/escritorio/escritorio_solicitud.png)
+<details>
+  <summary>Imágenes funcionales de la interfaz (haz clic para ver)</summary>
+  <br>
+  <table style="width:100%; border:none;">
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/real/escritorio_login.png" class="glightbox">
+          <img src="/assets/escritorio/real/escritorio_login.png" alt="Inicio de sesión">
+        </a>
+        <br><b>Inicio de sesión</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/real/escritorio_calendario.png" class="glightbox">
+          <img src="/assets/escritorio/real/escritorio_calendario.png" alt="Calendario del director">
+        </a>
+        <br><b>Calendario del director</b>
+      </td>
+    </tr>
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/real/escritorio_calendario2.png" class="glightbox">
+          <img src="/assets/escritorio/real/escritorio_calendario2.png" alt="Calendario del gestor">
+        </a>
+        <br><b>Calendario del gestor</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/escritorio/real/escritorio_profesores.png" class="glightbox">
+          <img src="/assets/escritorio/real/escritorio_profesores.png" alt="Listado de profesores (director)">
+        </a>
+        <br><b>Listado de profesores (director)</b>
+      </td>
+    </tr>
+  </table>
+</details>
 
 ### 4.2.2. Diseño de la interfaz móvil y web
 
-![Interfaz móvil](assets/movil/app1.png)
+<details>
+  <summary>Mockups de la interfaz (haz clic para ver)</summary>
+  <br>
+  <table style="width:100%; border:none;">
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/mockups/app1.png" class="glightbox">
+          <img src="/assets/movil/mockups/app1.png" alt="Conjunto de mockups">
+        </a>
+        <br><b>Conjunto de mockups</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/mockups/app2.png" class="glightbox">
+          <img src="/assets/movil/mockups/app2.png" alt="Conjunto de mockups">
+        </a>
+        <br><b>Conjunto de mockups</b>
+      </td>
+    </tr>
+  </table>
+</details>
 
-![Interfaz móvil](assets/movil/app2.png)
+<details>
+  <summary>Imágenes funcionales de la interfaz (haz clic para ver)</summary>
+  <br>
+  <table style="width:100%; border:none;">
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/splash_screen.png" class="glightbox">
+          <img src="/assets/movil/real/splash_screen.png" alt="Pantalla de splash">
+        </a>
+        <br><b>Pantalla de splash</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/login_screen.png" class="glightbox">
+          <img src="/assets/movil/real/login_screen.png" alt="Inicio de sesión">
+        </a>
+        <br><b>Inicio de sesión</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/main_screen.png" class="glightbox">
+          <img src="/assets/movil/real/main_screen.png" alt="Pantalla principal">
+        </a>
+        <br><b>Pantalla principal</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/centro_screen.png" class="glightbox">
+          <img src="/assets/movil/real/centro_screen.png" alt="Pantalla del centro">
+        </a>
+        <br><b>Pantalla del centro</b>
+      </td>
+    </tr>
+    <tr>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/perfil_screen.png" class="glightbox">
+          <img src="/assets/movil/real/perfil_screen.png" alt="Pantalla de perfil">
+        </a>
+        <br><b>Pantalla de perfil</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/perfil_screen_sesiones.png" class="glightbox">
+          <img src="/assets/movil/real/perfil_screen_sesiones.png" alt="Pantalla de perfil - sesiones">
+        </a>
+        <br><b>Pantalla de perfil - sesiones</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/solicitud_calendario_screen.png" class="glightbox">
+          <img src="/assets/movil/real/solicitud_calendario_screen.png" alt="Calendario de solicitudes">
+        </a>
+        <br><b>Calendario de solicitudes</b>
+      </td>
+      <td style="text-align:center; border:none; padding: 10px;">
+        <a href="/assets/movil/real/calendario_escolar_screen.png" class="glightbox">
+          <img src="/assets/movil/real/calendario_escolar_screen.png" alt="Calendario escolar">
+        </a>
+        <br><b>Calendario escolar</b>
+      </td>
+    </tr>
+  </table>
+</details>
 
 ## 4.3. Diagramas
 
