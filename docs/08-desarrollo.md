@@ -974,6 +974,25 @@ Esta pantalla permite consultar el calendario de días disponibles para solicita
 ```
 </details>
 
+<details>
+  <summary>Clic para ver el código fuente de enabledDayPredicate dentro de TableCalendar<Event></summary>
+
+```dart
+    enabledDayPredicate: (day) {
+      // Comprobar si es fin de semana
+      final isWeekend = day.weekday == DateTime.saturday || day.weekday == DateTime.sunday;
+      if (isWeekend) return false;
+
+      // Dias bloqueados de la API
+      final hasEvents = _getEventsForDay(day).isNotEmpty;
+
+      return !hasEvents;
+    },
+```
+</details>
+
+Este bloque de código permite bloquear tanto los fines de semana como los días con eventos (bloqueados) proporcionados por la API.
+
 - **Inicio (`HomeScreen`):**
 
 Esta pantalla actúa como página principal de la aplicación y ofrece acceso a sus funcionalidades principales: solicitar días moscosos, consultar el historial de solicitudes, acceder a los datos del centro y visualizar el calendario escolar. También permite acceder al perfil del usuario.
